@@ -247,6 +247,46 @@ def test_the_receipt_total_follows_lines_taxes_and_adjustments(
     assert summary["totalCents"] == 950
 
 
+def test_a_discount_on_some_dishes_keeps_its_dishes_and_its_split(
+    client: TestClient, device: dict[str, str], group: str
+) -> None:
+    receipt = _new_receipt(client, device, group)
+    receipt["lines"] = [
+        {"id": "l1", "label": "A", "quantity": 1, "unitPriceCents": 1000, "totalCents": 1000},
+        {"id": "l2", "label": "B", "quantity": 1, "unitPriceCents": 500, "totalCents": 500},
+    ]
+    receipt["adjustments"] = [
+        {
+            "id": "a1",
+            "label": "Remise",
+            "amountCents": -300,
+            "mode": "lines",
+            "lineIds": ["l1"],
+            "split": "equal",
+        },
+        # Written by an older client: the new fields take their defaults.
+        {"id": "a2", "label": "Écart", "amountCents": -10, "mode": "proportional"},
+    ]
+    response = client.put(f"/v1/receipts/{receipt['id']}", json=receipt, headers=device)
+    assert response.status_code == 200, response.text
+
+    stored = client.get(f"/v1/receipts/{receipt['id']}", headers=device).json()
+    first, second = stored["adjustments"]
+    assert (first["mode"], first["lineIds"], first["split"]) == ("lines", ["l1"], "equal")
+    assert (second["lineIds"], second["split"]) == ([], "prorata")
+
+
+def test_an_unknown_discount_split_is_refused(
+    client: TestClient, device: dict[str, str], group: str
+) -> None:
+    receipt = _new_receipt(client, device, group)
+    receipt["adjustments"] = [
+        {"id": "a1", "label": "Remise", "amountCents": -300, "mode": "lines", "split": "half"}
+    ]
+    response = client.put(f"/v1/receipts/{receipt['id']}", json=receipt, headers=device)
+    assert response.status_code == 422
+
+
 def test_a_receipt_is_shared_by_the_whole_group(
     client: TestClient, device: dict[str, str], other_device: dict[str, str], group: str
 ) -> None:
