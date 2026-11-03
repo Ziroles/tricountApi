@@ -21,7 +21,8 @@ from pydantic import BaseModel, Field
 TipBasis = Literal["subtotal", "total"]
 ReceiptStatus = Literal["draft", "settled"]
 ReceiptStep = Literal["capture", "processing", "verify", "assign", "results"]
-AdjustmentMode = Literal["proportional", "assigned"]
+AdjustmentMode = Literal["proportional", "assigned", "lines"]
+DiscountSplit = Literal["prorata", "equal"]
 
 
 # ── Identity ──────────────────────────────────────────────────────────────────
@@ -152,11 +153,24 @@ class ReceiptTax(BaseModel):
 
 
 class Adjustment(BaseModel):
+    """
+    A discount or a surcharge, and who bears it.
+
+    - `proportional`: everyone, in proportion to what they owe;
+    - `assigned`: the people in `assignments`, by their shares;
+    - `lines`: the people who have the dishes in `lineIds` — in proportion to
+      their part of those dishes (`prorata`), or one equal share each (`equal`).
+      Kept as an intention, not a result: the client recomputes the split when
+      a dish changes hands, on every device.
+    """
+
     id: str
     label: str
     amountCents: int
     mode: AdjustmentMode = "proportional"
     assignments: list[Assignment] = []
+    lineIds: list[str] = Field(default=[], max_length=500)
+    split: DiscountSplit = "prorata"
 
 
 class ReceiptDocument(BaseModel):
