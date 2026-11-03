@@ -146,6 +146,7 @@ that nothing disappears along the way.
 | `GET · PUT · DELETE /v1/receipts/{id}` | One receipt; `PUT` carries its `version` |
 | `POST · GET /v1/receipts/{id}/image` | Photo |
 | `POST /v1/receipts/{id}/scan` | OCR scan, written onto the receipt |
+| `GET /v1/receipts/{id}/suggestions` | Who usually takes each dish not taken yet, from the group's previous receipts |
 | `POST /v1/receipts/{id}/push` | Expense in the tricount |
 
 Errors carry an actionable code: `{"detail": {"code": "no_gemini_key", "reason": "…"}}`.
