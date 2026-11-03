@@ -187,6 +187,11 @@ class ReceiptDocument(BaseModel):
     tipBasis: TipBasis = "subtotal"
     status: ReceiptStatus = "draft"
     step: ReceiptStep = "capture"
+    # Suggested assignments (see `suggestions.py`): when they were offered —
+    # once per reading, so a dish cleared on purpose is not refilled — and
+    # which dishes still carry the suggested assignment.
+    suggestedAt: str | None = None
+    suggestedLineIds: list[str] = Field(default=[], max_length=2000)
 
 
 class Receipt(ReceiptDocument):
@@ -211,6 +216,20 @@ class ReceiptSummary(BaseModel):
     version: int
     createdAt: str
     updatedAt: str
+
+
+class SuggestedLine(BaseModel):
+    lineId: str
+    assignments: list[Assignment]
+    # Past receipts with this very assignment, out of those with the dish.
+    seen: int
+    occurrences: int
+
+
+class Suggestions(BaseModel):
+    lines: list[SuggestedLine]
+    # Past receipts looked at.
+    receiptCount: int
 
 
 class ExtractionSubmit(BaseModel):

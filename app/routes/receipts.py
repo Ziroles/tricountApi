@@ -24,7 +24,7 @@ import secrets
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
-from .. import auth, config, db, tricount_client
+from .. import auth, config, db, suggestions, tricount_client
 from ..extraction import gemini
 from ..models import (
     ExtractionSubmit,
@@ -33,6 +33,8 @@ from ..models import (
     Receipt,
     ReceiptSummary,
     ReceiptWrite,
+    SuggestedLine,
+    Suggestions,
 )
 from .groups import require_access
 from .identity import model_for
@@ -53,6 +55,8 @@ DOCUMENT_FIELDS = (
     "tipBasis",
     "status",
     "step",
+    "suggestedAt",
+    "suggestedLineIds",
 )
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}
@@ -233,6 +237,52 @@ def delete_receipt(receipt_id: str, owner: auth.Owner = Depends(auth.current_own
 # ── Photo ─────────────────────────────────────────────────────────────────────
 
 
+@router.get("/receipts/{receipt_id}/suggestions", response_model=Suggestions)
+def suggest_assignments(
+    receipt_id: str, owner: auth.Owner = Depends(auth.current_owner)
+) -> Suggestions:
+    """
+    Who usually takes each dish of this receipt, from the group's previous ones.
+
+    Only dishes nobody has taken yet, and only members still in the tricount.
+    Reading only: the client decides what to prefill.
+    """
+    row = _fetch(receipt_id, owner)
+    group = db.query_one("SELECT members_json FROM tricount_group WHERE id = ?", (row["group_id"],))
+    members = {
+        member.get("uuid")
+        for member in db.loads(group["members_json"] if group else None, [])
+        if member.get("uuid")
+    }
+    history = [
+        db.loads(past["document"], {})
+        for past in db.query(
+            "SELECT document FROM receipt WHERE group_id = ? AND id != ?"
+            " ORDER BY created_at DESC LIMIT ?",
+            (row["group_id"], row["id"], suggestions.HISTORY_RECEIPTS),
+        )
+    ]
+    learned = suggestions.learn(history, members)
+
+    offered: list[SuggestedLine] = []
+    for line in db.loads(row["document"], {}).get("lines") or []:
+        if any(int(a.get("shares") or 0) > 0 for a in line.get("assignments") or []):
+            continue
+        match = learned.get(suggestions.label_key(line.get("label")))
+        if match is None:
+            continue
+        offered.append(
+            SuggestedLine(
+                lineId=line["id"],
+                assignments=[{"memberUuid": uuid, "shares": shares} for uuid, shares in match.assignments],
+                seen=match.seen,
+                occurrences=match.occurrences,
+            )
+        )
+    logger.info("receipt %s: %d suggested assignments", row["id"], len(offered))
+    return Suggestions(lines=offered, receiptCount=len(history))
+
+
 @router.post("/receipts/{receipt_id}/image", response_model=Receipt)
 async def upload_image(
     receipt_id: str,
@@ -394,6 +444,9 @@ def _apply_extraction(row, result) -> Receipt:
     document["statedSubtotalCents"] = result.statedSubtotalCents
     document["statedTotalCents"] = result.statedTotalCents
     document["step"] = "verify"
+    # New dishes: their assignments are to be suggested afresh.
+    document["suggestedAt"] = None
+    document["suggestedLineIds"] = []
 
     return _write(row, document)
 

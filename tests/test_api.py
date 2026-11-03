@@ -287,6 +287,64 @@ def test_an_unknown_discount_split_is_refused(
     assert response.status_code == 422
 
 
+def test_suggestions_come_from_the_groups_previous_receipts(
+    client: TestClient, device: dict[str, str], group: str
+) -> None:
+    def line(line_id: str, label: str, who: list[str]) -> dict[str, Any]:
+        return {
+            "id": line_id,
+            "label": label,
+            "totalCents": 500,
+            "assignments": [{"memberUuid": uuid, "shares": 1} for uuid in who],
+        }
+
+    past = _new_receipt(client, device, group)
+    past["lines"] = [line("p1", "BIÈRE 6PK", ["m-mathieu"]), line("p2", "LAIT", [])]
+    client.put(f"/v1/receipts/{past['id']}", json=past, headers=device)
+
+    current = _new_receipt(client, device, group)
+    current["lines"] = [
+        line("c1", "Biere 6 pk", []),
+        line("c2", "LAIT", []),  # never handed out: nothing to learn
+        line("c3", "BIERE 6PK", ["m-lea"]),  # already taken: left alone
+    ]
+    client.put(f"/v1/receipts/{current['id']}", json=current, headers=device)
+
+    response = client.get(f"/v1/receipts/{current['id']}/suggestions", headers=device)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["receiptCount"] == 1
+    assert body["lines"] == [
+        {
+            "lineId": "c1",
+            "assignments": [{"memberUuid": "m-mathieu", "shares": 1}],
+            "seen": 1,
+            "occurrences": 1,
+        }
+    ]
+
+
+def test_suggestions_stay_inside_the_group(
+    client: TestClient, device: dict[str, str], other_device: dict[str, str], group: str
+) -> None:
+    receipt = _new_receipt(client, device, group)
+    response = client.get(f"/v1/receipts/{receipt['id']}/suggestions", headers=other_device)
+    assert response.status_code == 404
+
+
+def test_a_receipt_keeps_what_was_suggested(
+    client: TestClient, device: dict[str, str], group: str
+) -> None:
+    receipt = _new_receipt(client, device, group)
+    receipt["suggestedAt"] = "2026-11-03T10:00:00Z"
+    receipt["suggestedLineIds"] = ["l1"]
+    client.put(f"/v1/receipts/{receipt['id']}", json=receipt, headers=device)
+
+    stored = client.get(f"/v1/receipts/{receipt['id']}", headers=device).json()
+    assert stored["suggestedAt"] == "2026-11-03T10:00:00Z"
+    assert stored["suggestedLineIds"] == ["l1"]
+
+
 def test_a_receipt_is_shared_by_the_whole_group(
     client: TestClient, device: dict[str, str], other_device: dict[str, str], group: str
 ) -> None:
