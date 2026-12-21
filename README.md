@@ -89,6 +89,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8787
 | `SPLITTICKET_HOST` / `SPLITTICKET_PORT` | Listen address. Set by Compose (`0.0.0.0:8787`) under Docker. | `127.0.0.1` / `8787` |
 | `SPLITTICKET_API_PORT` | Compose only: host port the API is published on. | `8787` |
 | `TRICOUNT_CREDENTIALS_PATH` | Tricount device credentials. | `$DATA_DIR/.tricount-credentials.json` |
+| `SPLITTICKET_STATS_KEY` | Operator key for the `/stats` page. At least 32 characters; missing or shorter = the page and `/v1/stats` answer `404`. | empty |
 
 `*` as an allowed origin is fine for a personal deployment: authentication is a **bearer
 token**, not a cookie, so there is no CSRF to worry about. Restricting it to the front's origin
@@ -148,9 +149,23 @@ that nothing disappears along the way.
 | `POST /v1/receipts/{id}/scan` | OCR scan, written onto the receipt |
 | `GET /v1/receipts/{id}/suggestions` | Who usually takes each dish not taken yet, from the group's previous receipts |
 | `POST /v1/receipts/{id}/push` | Expense in the tricount |
+| `GET /v1/stats` | Instance statistics, `X-Stats-Key` header required (see below) |
 
 Errors carry an actionable code: `{"detail": {"code": "no_gemini_key", "reason": "…"}}`.
 `reason` is written to be displayed to the user as-is, in English.
+
+### Statistics page
+
+`/stats` is a read-only page for the instance operator: consumption per person, most bought
+articles, merchants, spending per month, for every group. It is served by the API itself
+(three static files, no build, no third-party script) and asks for `SPLITTICKET_STATS_KEY`,
+kept in the tab's `sessionStorage` only. Generate the key with
+`python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+
+The key header is not in the CORS allow-list, so only a page from the API's own origin can
+send it. The page runs under a strict CSP and renders every value as text: receipt labels come
+from OCR and are untrusted. The group id never leaves the server — it is the Tricount
+invitation code.
 
 ### Concurrency
 

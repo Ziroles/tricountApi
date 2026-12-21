@@ -21,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import config, db, maintenance
-from .routes import groups, identity, receipts
+from .routes import groups, identity, receipts, stats
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s %(message)s"
@@ -42,6 +42,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info("No instance Gemini key: every user will bring their own.")
     if config.SIGNUP_KEY == "":
         logger.warning("SPLITTICKET_SIGNUP_KEY is missing: device enrolment is open.")
+    if config.STATS_KEY and not config.STATS_ENABLED:
+        logger.warning(
+            "SPLITTICKET_STATS_KEY is shorter than %d characters: /stats stays disabled.",
+            config.STATS_KEY_MIN_LENGTH,
+        )
 
     # Housekeeping runs in the background, and stops with the service.
     housekeeping = asyncio.create_task(maintenance.run_periodically())
@@ -75,6 +80,7 @@ app.add_middleware(
 app.include_router(identity.router)
 app.include_router(groups.router)
 app.include_router(receipts.router)
+app.include_router(stats.router)
 
 
 @app.exception_handler(Exception)

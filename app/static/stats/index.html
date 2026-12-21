@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>SplitTicket · Stats</title>
+  <link rel="stylesheet" href="/stats/app.css">
+  <script src="/stats/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Stats</h1>
+      <button id="logout" type="button" hidden>Se déconnecter</button>
+    </header>
+
+    <form id="login" autocomplete="off">
+      <label for="key">Clé stats</label>
+      <input id="key" type="password" required minlength="32" spellcheck="false">
+      <button type="submit">Ouvrir</button>
+      <p id="error" role="alert"></p>
+    </form>
+
+    <p id="note" hidden>
+      Consommation par personne : articles attribués, partagés selon les parts,
+      hors taxes, pourboire et remises. Dépenses par magasin et par mois : total
+      du ticket, taxes comprises.
+    </p>
+    <div id="groups"></div>
+  </main>
+</body>
+</html>
