@@ -29,6 +29,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.delenv("SPLITTICKET_SIGNUP_KEY", raising=False)
     monkeypatch.delenv("TRICOUNT_RELAY_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("SPLITTICKET_STATS_KEY", raising=False)
 
     from app import config, db
 

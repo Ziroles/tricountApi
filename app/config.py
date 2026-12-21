@@ -31,6 +31,14 @@ SIGNUP_KEY = (
     os.environ.get("SPLITTICKET_SIGNUP_KEY") or os.environ.get("TRICOUNT_RELAY_KEY") or ""
 ).strip()
 
+# Operator key for the statistics page (/stats). The page and its API answer 404
+# while it is missing or shorter than STATS_KEY_MIN_LENGTH: a short key could be
+# guessed, and there is no account behind it to lock. Generate it with
+#   python -c "import secrets; print(secrets.token_urlsafe(32))"
+STATS_KEY = (os.environ.get("SPLITTICKET_STATS_KEY") or "").strip()
+STATS_KEY_MIN_LENGTH = 32
+STATS_ENABLED = len(STATS_KEY) >= STATS_KEY_MIN_LENGTH
+
 # ── Gemini ────────────────────────────────────────────────────────────────────
 
 # Instance fallback key. Empty = every user brings their own.
