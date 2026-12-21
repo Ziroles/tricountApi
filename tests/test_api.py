@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from .conftest import CREDENTIALS
@@ -548,6 +549,32 @@ def test_a_member_gone_from_the_tricount_stops_the_push(
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "member_gone"
     assert tricount.created == []
+
+
+def test_a_rejected_tricount_login_fails_the_push_cleanly(
+    client: TestClient,
+    device: dict[str, str],
+    group: str,
+    tricount: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def rejected_login() -> None:
+        raise RuntimeError("422 Client Error: Unprocessable Entity")
+
+    monkeypatch.setattr(tricount, "get_client", rejected_login)
+    receipt = _new_receipt(client, device, group)
+    response = client.post(
+        f"/v1/receipts/{receipt['id']}/push",
+        json={
+            "totalCents": 1000,
+            "payerMemberUuid": "m-lea",
+            "shares": [{"memberUuid": "m-lea", "amountCents": 1000}],
+        },
+        headers=device,
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "tricount_failed"
 
 
 # ── Optional accounts ─────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ pydantic==2.13.5
 google-genai==2.22.0
 
 # Unofficial Tricount client, reverse-engineered from the Android app.
-# Fork of elrandar/tricount-api with upstream PR #3 (User-Agent 14.9.1) merged,
-# since the PyPI 0.1.2 is rejected by Tricount and upstream is inactive.
-# Tarball, not git+: the runtime image has no git.
-tricount-api @ https://github.com/Ziroles/tricount-api/archive/refs/tags/v0.1.3.tar.gz
+# 0.1.6 sends the com.bunq.tricount.android User-Agent: the Play Store prefix
+# (com.tribab...) is rejected with 422 "Invalid client request." since December 2026.
+# If Tricount rejects the version again, set TRICOUNT_USER_AGENT without a release.
+tricount-api==0.1.6
