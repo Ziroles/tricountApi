@@ -82,6 +82,8 @@ def get_client() -> TricountAPI:
                 credentials.save(config.CREDENTIALS_PATH)
             client = TricountAPI(credentials)
             client.authenticate()
+            # The first login returns a device token, required by every later login.
+            credentials.save(config.CREDENTIALS_PATH)
             _client = client
         return _client
 
@@ -128,7 +130,7 @@ def serialize_members(tricount: Any) -> list[dict[str, str]]:
 
 def fetch_group(code: str) -> dict[str, Any]:
     """Read a tricount by its invitation code, without signing our bot up to it."""
-    client = get_client()
+    client = _call("authenticate", get_client)
     try:
         tricount = _call("get_tricount", client.get_tricount, code)
     except TricountError:
@@ -195,7 +197,7 @@ def create_expense(
             "The split does not match the total.", status=400, code="split_mismatch"
         )
 
-    client = get_client()
+    client = _call("authenticate", get_client)
     tricount = _call("join_tricount", client.join_tricount, code, fetch_full=False)
     by_uuid = {str(member.uuid): member for member in tricount.members}
 
