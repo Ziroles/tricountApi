@@ -150,6 +150,7 @@ that nothing disappears along the way.
 | `GET /v1/receipts/{id}/suggestions` | Who usually takes each dish not taken yet, from the group's previous receipts |
 | `POST /v1/receipts/{id}/push` | Expense in the tricount |
 | `GET /v1/stats` | Instance statistics, `X-Stats-Key` header required (see below) |
+| `DELETE /v1/stats/receipts/{id}` | Delete a receipt from the stats page, `X-Stats-Key` required |
 
 Errors carry an actionable code: `{"detail": {"code": "no_gemini_key", "reason": "…"}}`.
 `reason` is written to be displayed to the user as-is, in English.
@@ -166,6 +167,11 @@ The key header is not in the CORS allow-list, so only a page from the API's own 
 send it. The page runs under a strict CSP and renders every value as text: receipt labels come
 from OCR and are untrusted. The group id never leaves the server — it is the Tricount
 invitation code.
+
+The page lists the ten biggest receipts of each group with a delete button, to get rid of a
+misread total that skews every figure. Before each deletion the database is copied to
+`$DATA_DIR/backups/` — the only way back; the photo is not in the copy, and Tricount is not
+touched. Backups are never purged automatically.
 
 ### Concurrency
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 import pytest
@@ -125,3 +126,53 @@ def test_the_page_is_served_with_a_strict_policy(client: TestClient, stats_key: 
 
     for path in ("/stats/index.html", "/stats/../main.py", "/stats/%2e%2e/config.py"):
         assert client.get(path).status_code == 404, path
+
+
+def test_the_biggest_receipts_are_listed_for_deletion() -> None:
+    receipts = [
+        {**_receipt([{"label": "x", "totalCents": 100}], total=100), "id": f"r{i}"} for i in range(12)
+    ]
+    receipts.append({**_receipt([{"label": "x", "totalCents": 1}], total=1_000_000, merchant="??"), "id": "typo"})
+    stats = group_stats("Coloc", "CAD", MEMBERS, receipts)
+
+    assert len(stats["biggestReceipts"]) == 10
+    assert stats["biggestReceipts"][0] == {
+        "id": "typo", "merchant": "??", "date": "2026-11-03", "totalCents": 1_000_000, "lineCount": 1
+    }
+
+
+def test_deleting_a_receipt_requires_the_key(
+    client: TestClient, device: dict[str, str], group: str, monkeypatch: pytest.MonkeyPatch, env: Any
+) -> None:
+    receipt = client.post(f"/v1/groups/{group}/receipts", headers=device).json()
+    url = f"/v1/stats/receipts/{receipt['id']}"
+
+    assert client.delete(url, headers={"X-Stats-Key": KEY}).status_code == 404  # page disabled
+    monkeypatch.setattr(env.config, "STATS_KEY", KEY)
+    monkeypatch.setattr(env.config, "STATS_ENABLED", True)
+    assert client.delete(url).status_code == 401
+    assert client.delete(url, headers=device).status_code == 401
+
+    assert client.get(f"/v1/receipts/{receipt['id']}", headers=device).status_code == 200
+
+
+def test_deleting_a_receipt_backs_up_the_database_first(
+    client: TestClient, device: dict[str, str], group: str, stats_key: str, env: Any
+) -> None:
+    receipt = client.post(f"/v1/groups/{group}/receipts", headers=device).json()
+    receipt["merchant"] = "Magasin random"
+    receipt["lines"] = [{"id": "l1", "label": "TYPO", "totalCents": 1_000_000}]
+    client.put(f"/v1/receipts/{receipt['id']}", json=receipt, headers=device)
+
+    listed = client.get("/v1/stats", headers={"X-Stats-Key": stats_key}).json()
+    assert listed["groups"][0]["biggestReceipts"][0]["id"] == receipt["id"]
+
+    response = client.delete(f"/v1/stats/receipts/{receipt['id']}", headers={"X-Stats-Key": stats_key})
+
+    assert response.status_code == 204
+    assert client.get(f"/v1/receipts/{receipt['id']}", headers=device).status_code == 404
+    [copy] = (env.config.DATA_DIR / "backups").glob("*.sqlite3")
+    with sqlite3.connect(copy) as saved:
+        assert saved.execute("SELECT merchant FROM receipt").fetchone() == ("Magasin random",)
+    unknown = client.delete("/v1/stats/receipts/nope", headers={"X-Stats-Key": stats_key})
+    assert unknown.status_code == 404

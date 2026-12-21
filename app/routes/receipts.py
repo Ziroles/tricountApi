@@ -223,7 +223,12 @@ def write_receipt(
 
 @router.delete("/receipts/{receipt_id}", status_code=204)
 def delete_receipt(receipt_id: str, owner: auth.Owner = Depends(auth.current_owner)) -> None:
-    row = _fetch(receipt_id, owner)
+    remove_receipt(_fetch(receipt_id, owner))
+
+
+def remove_receipt(row) -> None:
+    """Delete a receipt and its photo. Shared with the stats page (`routes/stats.py`)."""
+    receipt_id = row["id"]
     image = db.query_one("SELECT path FROM image WHERE receipt_id = ?", (receipt_id,))
     db.execute("DELETE FROM receipt WHERE id = ?", (receipt_id,))
     db.execute("DELETE FROM image WHERE receipt_id = ?", (receipt_id,))
