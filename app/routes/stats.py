@@ -13,12 +13,18 @@ make a browser send it.
 from __future__ import annotations
 
 import hmac
+import logging
+import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.responses import FileResponse
 
 from .. import config, db, stats
+from .receipts import remove_receipt
+
+logger = logging.getLogger("splitticket.stats")
 
 router = APIRouter(tags=["stats"])
 
@@ -81,6 +87,7 @@ def instance_stats(response: Response) -> dict[str, object]:
     for group in db.query("SELECT id, title, currency, members_json FROM tricount_group"):
         receipts = (
             {
+                "id": row["id"],
                 "total_cents": row["total_cents"],
                 "merchant": row["merchant"],
                 "purchase_date": row["purchase_date"],
@@ -89,7 +96,7 @@ def instance_stats(response: Response) -> dict[str, object]:
             }
             # A cursor, not fetchall: receipts are read one at a time.
             for row in db.connect().execute(
-                "SELECT total_cents, merchant, purchase_date, created_at, document"
+                "SELECT id, total_cents, merchant, purchase_date, created_at, document"
                 " FROM receipt WHERE group_id = ? ORDER BY created_at DESC",
                 (group["id"],),
             )
@@ -101,3 +108,33 @@ def instance_stats(response: Response) -> dict[str, object]:
         )
     groups.sort(key=lambda group: -group["totalCents"])
     return {"groups": groups}
+
+
+def backup() -> Path:
+    """Consistent copy of the live database (SQLite online backup, safe under WAL)."""
+    folder = config.DATA_DIR / "backups"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"splitticket-{datetime.now(timezone.utc):%Y%m%d-%H%M%S-%f}.sqlite3"
+    destination = sqlite3.connect(target)
+    try:
+        db.connect().backup(destination)
+    finally:
+        destination.close()
+    return target
+
+
+@router.delete(
+    "/v1/stats/receipts/{receipt_id}", status_code=204, dependencies=[Depends(require_stats_key)]
+)
+def delete_receipt(receipt_id: str) -> None:
+    """
+    Delete a receipt from the operator page — a misread 10 000 € that skews every
+    figure. The database is copied to $DATA_DIR/backups/ first: this is the only
+    way back. The photo is not in the copy, and Tricount is not touched.
+    """
+    row = db.query_one("SELECT id, group_id FROM receipt WHERE id = ?", (receipt_id,))
+    if row is None:
+        raise _not_found()
+    copy = backup()
+    remove_receipt(row)
+    logger.warning("receipt %s deleted from the stats page, backup %s", receipt_id, copy.name)

@@ -25,6 +25,7 @@ from .suggestions import label_key
 
 TOP_ITEMS = 15
 TOP_MERCHANTS = 10
+TOP_RECEIPTS = 10
 MONTHS = 12
 
 _MONTH = re.compile(r"^\d{4}-\d{2}")
@@ -37,8 +38,8 @@ def group_stats(
     """
     Statistics of one group.
 
-    `receipts` yields {"total_cents", "merchant", "purchase_date", "created_at",
-    "document"} — the document already parsed — most recent first.
+    `receipts` yields {"id", "total_cents", "merchant", "purchase_date",
+    "created_at", "document"} — the document already parsed — most recent first.
     """
     names = {
         str(member.get("uuid")): str(member.get("displayName") or "?")
@@ -49,6 +50,7 @@ def group_stats(
     items: dict[str, dict[str, Any]] = {}
     merchants: dict[str, dict[str, Any]] = {}
     months: dict[str, int] = {}
+    biggest: list[dict[str, Any]] = []
     receipt_count = line_count = total_cents = unassigned_cents = 0
     first: str | None = None
     last: str | None = None
@@ -61,6 +63,17 @@ def group_stats(
         receipt_count += 1
         receipt_total = int(receipt.get("total_cents") or 0)
         total_cents += receipt_total
+        # The biggest receipts are listed so a misread one can be found and deleted.
+        biggest.append(
+            {
+                "id": receipt.get("id"),
+                "merchant": receipt.get("merchant"),
+                "date": str(receipt.get("purchase_date") or receipt.get("created_at") or "")[:10] or None,
+                "totalCents": receipt_total,
+                "lineCount": len(lines),
+            }
+        )
+        biggest = sorted(biggest, key=lambda item: -abs(item["totalCents"]))[:TOP_RECEIPTS]
 
         day = str(receipt.get("purchase_date") or receipt.get("created_at") or "")
         if _MONTH.match(day):
@@ -131,6 +144,7 @@ def group_stats(
         "merchants": sorted(merchants.values(), key=lambda merchant: -merchant["cents"])[
             :TOP_MERCHANTS
         ],
+        "biggestReceipts": biggest,
         "months": [{"month": month, "cents": months[month]} for month in sorted(months)[-MONTHS:]],
     }
 

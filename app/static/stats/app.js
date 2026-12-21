@@ -63,6 +63,77 @@ function barTable(title, rows, columns, measure) {
   return section;
 }
 
+// The biggest receipts, each with a delete button: a misread total (10 000 € at
+// a random merchant) skews every figure on the page.
+function receiptsTable(group) {
+  const section = el("section");
+  section.append(el("h3", null, "Plus gros tickets"));
+  if (group.biggestReceipts.length === 0) {
+    section.append(el("p", "empty", "Rien pour l'instant."));
+    return section;
+  }
+  const table = el("table");
+  const head = el("tr");
+  for (const [label, num] of [["Magasin"], ["Date"], ["Lignes", true], ["Total", true]]) {
+    head.append(el("th", num ? "num" : null, label));
+  }
+  head.append(el("th"));
+  table.append(head);
+  for (const receipt of group.biggestReceipts) {
+    const tr = el("tr");
+    const merchant = receipt.merchant || "(magasin inconnu)";
+    const total = money(receipt.totalCents, group.currency);
+    tr.append(
+      el("td", "name", merchant),
+      el("td", null, receipt.date || "—"),
+      el("td", "num", number(receipt.lineCount)),
+      el("td", "num", total)
+    );
+    const button = el("button", "danger", "Supprimer");
+    button.type = "button";
+    button.addEventListener("click", () =>
+      removeReceipt(receipt.id, merchant + " · " + (receipt.date || "sans date") + " · " + total, button)
+    );
+    const cell = el("td", "num");
+    cell.append(button);
+    tr.append(cell);
+    table.append(tr);
+  }
+  section.append(table);
+  return section;
+}
+
+async function removeReceipt(id, description, button) {
+  const question =
+    "Supprimer définitivement ce ticket et sa photo ?\n\n" + description +
+    "\n\nUne copie de la base est faite avant. Tricount n'est pas modifié.";
+  if (!window.confirm(question)) return;
+  const key = sessionStorage.getItem(STORAGE);
+  if (!key) return showLogin();
+  button.disabled = true;
+  let response;
+  try {
+    response = await fetch("/v1/stats/receipts/" + encodeURIComponent(id), {
+      method: "DELETE",
+      headers: { "X-Stats-Key": key },
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+  } catch {
+    button.disabled = false;
+    window.alert("Serveur injoignable : rien n'a été supprimé.");
+    return;
+  }
+  if (response.status === 401) return showLogin("Clé refusée.");
+  if (!response.ok && response.status !== 404) {
+    button.disabled = false;
+    window.alert("Erreur " + response.status + " : rien n'a été supprimé.");
+    return;
+  }
+  load(key);
+}
+
 function renderGroup(group) {
   const c = group.currency;
   const section = el("section");
@@ -100,6 +171,7 @@ function renderGroup(group) {
       ],
       (i) => i.quantity
     ),
+    receiptsTable(group),
     barTable(
       "Magasins",
       group.merchants,
